@@ -5,3 +5,6 @@
 __pycache__/
 *.py[cod]
 .gradio/
+.pytest_cache/
+.ruff_cache/
+.coverage

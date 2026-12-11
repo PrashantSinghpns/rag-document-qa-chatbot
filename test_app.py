@@ -57,7 +57,7 @@ class DocumentQATests(unittest.TestCase):
         self.assertIn("variables", reply)
         self.assertIn("[Page 1]", sources)
 
-    @patch("app.generate", side_effect=TimeoutError("private service detail"))
+    @patch("service.generate", side_effect=TimeoutError("private service detail"))
     def test_service_failure_keeps_local_evidence(self, generate):
         reply, sources = answer(None, "loan period", True)
         self.assertIn("Generation failed", reply)
