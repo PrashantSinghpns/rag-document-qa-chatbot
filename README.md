@@ -1,5 +1,7 @@
 # RAG Document QA Chatbot
 
+[![CI](https://github.com/PrashantSinghpns/rag-document-qa-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/PrashantSinghpns/rag-document-qa-chatbot/actions/workflows/ci.yml)
+
 Ask a question about a text-based PDF and inspect the passages behind the result. Try the fictional Alder Street Tool Library handbook without an API key. For example, **“What is the loan period?”** retrieves page 1, which specifies nine calendar days. **“What tag is used for a damaged tool?”** retrieves the orange repair tag instructions on page 2.
 
 ![Local question about a damaged tool with the matching handbook passage on page 2](screenshots/local-qa.png)
@@ -40,6 +42,37 @@ python app.py
 
 Open the local address printed by Gradio. Leave the PDF field empty to use the included sample, enter a question and select **Submit**. Leave the IBM checkbox unchecked for local retrieval. Gradio may temporarily cache uploaded files on the machine running the app.
 
+## REST API (Flask)
+
+The same retrieval is available as a JSON API, so other applications can ask questions without the Gradio page. The Gradio app and the API share one question-answering module (`service.py`), and the bundled sample is parsed once and cached between requests.
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| `GET` | `/health` | none | `{"status": "ok"}` |
+| `POST` | `/api/ask` | JSON `{"question": "...", "use_cloud": false}` (asks the bundled sample) or a multipart form with `question`, optional `use_cloud` and a `pdf` file | `{"answer": "...", "mode": "local", "sources": [{"page": 1, "text": "..."}]}` |
+
+Errors are JSON with an `error` message: 400 for a blank, overlong or malformed question, 404 when no passage matches, 413 for uploads over 10 MiB, 415 for a non-PDF upload, 422 for an unreadable or text-free PDF, and 502 when IBM generation fails (the retrieved `sources` are still returned).
+
+Run it locally after installing the requirements:
+
+```sh
+flask --app api run --port 8000
+```
+
+```sh
+curl -X POST http://localhost:8000/api/ask -H "Content-Type: application/json" -d "{\"question\": \"What is the loan period?\"}"
+curl -X POST http://localhost:8000/api/ask -F "question=What tag is used for a damaged tool?" -F "pdf=@sample_documents/tool-library.pdf"
+```
+
+### Run the API with Docker
+
+```sh
+docker build -t rag-document-qa-api .
+docker run -p 8000:8000 --env-file .env rag-document-qa-api
+```
+
+The container serves the API with Gunicorn on port 8000. `--env-file .env` is only needed for IBM generation; leave it out for local retrieval.
+
 ## Enable IBM watsonx.ai generation
 
 Use an IBM Cloud watsonx.ai project in **us-south** with access to a chat-capable foundation model. Copy `.env.example` to `.env` beside `app.py`, then set:
@@ -54,7 +87,15 @@ Restart the app. Select the IBM checkbox only for content you intend to send to 
 
 ## Verification
 
-Run `python -m unittest -v`. Tests cover retrieval from both sample pages, blank and unmatched queries, missing cloud configuration, and the cloud request/response path using mock responses. Live IBM authentication, model availability and generated answer quality have not been verified.
+Install the development requirements and run the tests:
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest --cov=.
+ruff check .
+```
+
+28 tests cover retrieval from both sample pages, blank and unmatched queries, unreadable and text-free PDFs, missing cloud configuration, the cloud request/response path with mocked IBM responses, and every API route and error code. GitHub Actions runs the linter and tests on each push, then builds the Docker image, starts it and checks a real `/api/ask` request. Live IBM authentication, model availability and generated answer quality have not been verified.
 
 ## Attribution
 

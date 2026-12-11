@@ -1,37 +1,17 @@
-"""Run with python app.py. The bundled sample is the default document."""
-import logging
-from pathlib import Path
-
+"""Gradio interface. Run with python app.py. The bundled sample is the default document."""
 from dotenv import load_dotenv
 
-from engine import InputError, generate, read_passages, retrieve
-
-SAMPLE = Path(__file__).parent / "sample_documents" / "tool-library.pdf"
+from service import SAMPLE, ask  # noqa: F401  (SAMPLE is re-exported for tests and scripts)
 
 
 def answer(pdf, question, use_cloud=False):
-    question = (question or "").strip()
-    if not 1 <= len(question) <= 2000:
-        return "Enter a question of 1 to 2,000 characters.", ""
-    try:
-        hits = retrieve(read_passages(pdf or SAMPLE), question)
-    except InputError as error:
-        return str(error), ""
-    except Exception:
-        return "Could not read this PDF. Try an unencrypted, text-based PDF.", ""
-    if not hits:
-        return "No matching passage found. Try wording from the document.", ""
-    evidence = "\n\n".join(f"[Page {hit.page}] {hit.text}" for hit in hits)
-    if not use_cloud:
-        return "Closest passage (local search):\n" + hits[0].text, evidence
-    try:
-        return generate(question, evidence), evidence
-    except InputError as error:
-        return str(error), evidence
-    except Exception as error:
-        # Keep credentials, remote response bodies and document text out of logs.
-        logging.warning("watsonx.ai request failed (%s)", type(error).__name__)
-    return "Generation failed. Check your IBM Cloud project, model access and connection.", evidence
+    """Return (answer text, source passages text) for the Gradio outputs."""
+    result = ask(pdf, question, use_cloud)
+    if result.error:
+        return result.error, result.evidence
+    if result.mode == "local":
+        return "Closest passage (local search):\n" + result.answer, result.evidence
+    return result.answer, result.evidence
 
 
 def build_demo():
@@ -40,7 +20,8 @@ def build_demo():
 
     return gr.Interface(
         fn=answer, title="Document QA",
-        description="Ask a standalone question about a PDF. Leave the upload empty to try the fictional tool-library handbook.",
+        description=("Ask a standalone question about a PDF. "
+                     "Leave the upload empty to try the fictional tool-library handbook."),
         inputs=[gr.File(label="PDF (optional)", file_types=[".pdf"]),
                 gr.Textbox(label="Question", placeholder="How long is the loan period?"),
                 gr.Checkbox(label="Send question and matching passages to IBM watsonx.ai", value=False)],
